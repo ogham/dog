@@ -68,7 +68,11 @@ impl Transport for HttpsTransport {
             if read_len == buf.len() {
                 return Err(Error::WireError(WireError::IO));
             }
-            read_len += stream.read(&mut buf[read_len..])?;
+            let n = stream.read(&mut buf[read_len..])?;
+            if n == 0 {
+                return Err(Error::WireError(WireError::IO));
+            }
+            read_len += n;
         }
         let mut expected_len = read_len;
         info!("Received {} bytes of data", read_len);
@@ -95,7 +99,11 @@ impl Transport for HttpsTransport {
             if read_len == buf.len() {
                 return Err(Error::WireError(WireError::IO));
             }
-            read_len += stream.read(&mut buf[read_len..])?;
+            let n = stream.read(&mut buf[read_len..])?;
+            if n == 0 {
+                return Err(Error::WireError(WireError::IO));
+            }
+            read_len += n;
         }
 
         let body = &buf[index .. read_len];

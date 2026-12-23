@@ -115,7 +115,7 @@ impl TcpTransport {
             let extend_len = stream.read(&mut extend_buf[..])?;
             info!("Received further {} bytes of data (of {})", extend_len, total_len);
 
-            if read_len == 0 {
+            if extend_len == 0 {
                 warn!("Read zero bytes!");
                 return Err(Error::TruncatedResponse);
             }
@@ -124,5 +124,47 @@ impl TcpTransport {
         }
 
         Ok(combined_buffer)
+    }
+
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn length_prefixed(payload: &[u8]) -> Vec<u8> {
+        let mut bytes = payload.to_vec();
+        TcpTransport::prefix_with_length(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn reads_full_response() {
+        let mut cursor = Cursor::new(length_prefixed(b"hello"));
+        assert_eq!(TcpTransport::length_prefixed_read(&mut cursor).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn returns_truncated_response_when_peer_closes_early() {
+        // Declares 10 payload bytes but only sends 3 before EOF. The read
+        // loop must return TruncatedResponse instead of spinning on
+        // zero-byte reads (#152).
+        let mut data = vec![0, 10];
+        data.extend_from_slice(b"abc");
+        let mut cursor = Cursor::new(data);
+        assert!(matches!(
+            TcpTransport::length_prefixed_read(&mut cursor),
+            Err(Error::TruncatedResponse)
+        ));
+    }
+
+    #[test]
+    fn returns_truncated_response_on_immediate_eof() {
+        let mut cursor = Cursor::new(Vec::<u8>::new());
+        assert!(matches!(
+            TcpTransport::length_prefixed_read(&mut cursor),
+            Err(Error::TruncatedResponse)
+        ));
     }
 }
