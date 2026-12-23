@@ -228,11 +228,31 @@ impl Inputs {
 
     fn check_for_missing_nameserver(&self) -> Result<(), OptionsError> {
         if self.resolver_types.is_empty() && self.transport_types == [TransportType::HTTPS] {
-            Err(OptionsError::MissingHttpsUrl)
+            return Err(OptionsError::MissingHttpsUrl);
         }
-        else {
-            Ok(())
+
+        // Every nameserver used with --https must be an `https://` URL
+        // with a path, or the HTTPS transport cannot split it into a
+        // domain and a request path.
+        if self.transport_types.contains(&TransportType::HTTPS) {
+            for resolver in &self.resolver_types {
+                if let ResolverType::Specific(url) = resolver {
+                    let is_valid_url = url
+                        .strip_prefix("https://")
+                        .is_some_and(|rest| {
+                            match rest.find('/') {
+                                Some(index) => index > 0,
+                                None => false,
+                            }
+                        });
+                    if !is_valid_url {
+                        return Err(OptionsError::InvalidHttpsUrl(url.clone()));
+                    }
+                }
+            }
         }
+
+        Ok(())
     }
 
     fn load_fallbacks(&mut self) {
@@ -487,6 +507,7 @@ pub enum OptionsError {
     InvalidTweak(String),
     QueryTypeOPT,
     MissingHttpsUrl,
+    InvalidHttpsUrl(String),
 }
 
 impl fmt::Display for OptionsError {
@@ -500,6 +521,7 @@ impl fmt::Display for OptionsError {
             Self::InvalidTweak(tweak)    => write!(f, "Invalid protocol tweak {:?}", tweak),
             Self::QueryTypeOPT           => write!(f, "OPT request is sent by default (see -Z flag)"),
             Self::MissingHttpsUrl        => write!(f, "You must pass a URL as a nameserver when using --https"),
+            Self::InvalidHttpsUrl(url)   => write!(f, "Invalid HTTPS nameserver URL {url:?}: expected an `https://` URL with a path"),
         }
     }
 }
@@ -890,6 +912,23 @@ mod test {
     fn missing_https_url() {
         assert_eq!(Options::getopts(&[ "--https", "lookup.dog" ]),
                    OptionsResult::InvalidOptions(OptionsError::MissingHttpsUrl));
+    }
+
+    #[test]
+    fn https_url_without_scheme_is_invalid() {
+        assert_eq!(Options::getopts(&[ "--https", "--nameserver", "1.1.1.1", "lookup.dog" ]),
+                   OptionsResult::InvalidOptions(OptionsError::InvalidHttpsUrl("1.1.1.1".into())));
+    }
+
+    #[test]
+    fn https_url_without_path_is_invalid() {
+        assert_eq!(Options::getopts(&[ "--https", "--nameserver", "https://dns.google", "lookup.dog" ]),
+                   OptionsResult::InvalidOptions(OptionsError::InvalidHttpsUrl("https://dns.google".into())));
+    }
+
+    #[test]
+    fn https_url_with_path_is_valid() {
+        Options::getopts(&[ "--https", "--nameserver", "https://dns.google/dns-query", "lookup.dog" ]).unwrap();
     }
 
     // opt tests

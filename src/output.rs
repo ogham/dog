@@ -655,7 +655,8 @@ fn erroneous_phase(error: &TransportError) -> &'static str {
         TransportError::RustlsInvalidDnsNameError(_) => "tls", // TODO: Actually wrong, could be https
         #[cfg(feature = "with_https")]
         TransportError::HttpError(_)          |
-        TransportError::WrongHttpStatus(_,_)  => "http",
+        TransportError::WrongHttpStatus(_,_)  |
+        TransportError::InvalidHttpsUrl(_)    => "http",
     }
 }
 
@@ -674,7 +675,9 @@ fn error_message(error: TransportError) -> String {
         #[cfg(feature = "with_https")]
         TransportError::HttpError(e)          => e.to_string(),
         #[cfg(feature = "with_https")]
-        TransportError::WrongHttpStatus(t,r)  => format!("Nameserver returned HTTP {} ({})", t, r.unwrap_or_else(|| "No reason".into()))
+        TransportError::WrongHttpStatus(t,r)  => format!("Nameserver returned HTTP {} ({})", t, r.unwrap_or_else(|| "No reason".into())),
+        #[cfg(feature = "with_https")]
+        TransportError::InvalidHttpsUrl(url)  => format!("Invalid HTTPS nameserver URL {url:?}: expected an `https://` URL with a path")
     }
 }
 

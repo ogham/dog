@@ -33,6 +33,11 @@ pub enum Error {
     /// response code text, if present.
     #[cfg(feature = "with_https")]
     WrongHttpStatus(u16, Option<String>),
+
+    /// The nameserver URL given for the HTTPS transport was not a valid
+    /// `https://` URL with a path.
+    #[cfg(feature = "with_https")]
+    InvalidHttpsUrl(String),
 }
 
 

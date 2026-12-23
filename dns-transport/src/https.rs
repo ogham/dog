@@ -39,7 +39,9 @@ impl Transport for HttpsTransport {
 
     #[cfg(any(feature = "with_https"))]
     fn send(&self, request: &Request) -> Result<Response, Error> {
-        let (domain, path) = self.split_domain().expect("Invalid HTTPS nameserver");
+        let (domain, path) = self
+            .split_domain()
+            .ok_or_else(|| Error::InvalidHttpsUrl(self.url.clone()))?;
 
         info!("Opening TLS socket to {:?}", domain);
         let mut stream = Self::stream(&domain, 443)?;
